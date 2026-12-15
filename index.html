@@ -83,6 +83,7 @@ textarea{resize:vertical;min-height:64px}
 .hh button{width:52px;height:52px;border-radius:50%;border:0;background:var(--g);color:#fff;font:700 28px/1 Barlow,sans-serif}
 .tot{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-weight:600}
 .tot .n{font-size:26px;font-weight:700}
+.lies button{flex:1 1 28%}
 .plan{background:light-dark(#fff8dc,#2a2510);border-color:light-dark(#efd98a,#5a4c18)}
 .shots{margin:6px 0 0;padding:0;list-style:none}
 .shots li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;padding:8px 0;border-top:1px solid var(--line);align-items:center}
@@ -144,6 +145,14 @@ try{S.docs=JSON.parse(localStorage.getItem(LS)||'{}')||{}}catch(e){S.docs={}}
 const cache=()=>{try{localStorage.setItem(LS,JSON.stringify(S.docs))}catch(e){status('Storage full — export a backup')}};
 const status=t=>{$('#st').textContent=t};
 const save=()=>cache();
+/* Putt distances: entered in paces (normal walking steps) or metres; always stored in metres. */
+const SET=()=>{const s=S.docs['s-set']||(S.docs['s-set']={kind:'settings',putt:'paces',pace:0.76});if(!(s.pace>0))s.pace=0.76;return s};
+const paces=()=>SET().putt==='paces';
+const toM=v=>paces()?v*SET().pace:v;
+const fromM=m=>m==null?null:Math.round((paces()?m/SET().pace:m)*10)/10;
+const uL=()=>paces()?'paces':'m';
+const fmtP=m=>m==null?'–':paces()?String(fromM(m))+' paces':m.toFixed(1)+' m';
+const TYPICAL={3:150,4:370,5:480};
 
 /* ---------- Strokes-gained baseline (PGA Tour, Mark Broadie). Distances: yards off the green, feet on the green. ---------- */
 const PUT=[[1,1.0],[2,1.01],[3,1.04],[4,1.13],[5,1.23],[6,1.34],[7,1.42],[8,1.5],[9,1.56],[10,1.61],[15,1.78],[20,1.87],[30,1.98],[40,2.06],[50,2.14],[60,2.21],[90,2.4]];
@@ -263,24 +272,26 @@ function quickCard(h,name){
    <div class="lbl">Green in regulation</div>${seg('g',[[1,'Yes'],[0,'No',1]],h.g)}
    ${h.g===0?`<div class="lbl">Up and down</div>${seg('u',[[1,'Made'],[0,'Missed',1]],h.u)}<div class="lbl">From a greenside bunker?</div>${seg('sb',[[1,'Yes'],[0,'No']],h.sb)}`:''}
    <div class="lbl">Putts</div>${seg('p',[[0,'0'],[1,'1'],[2,'2'],[3,'3'],[4,'4+',1]],h.p)}
-   <div class="lbl">First putt distance (m) <span>optional</span></div>${numIn('data-num="fp"',h.fp,'e.g. 4.5')}
+   <div class="lbl">First putt distance (${uL()}) <span>optional</span></div>${numIn('data-num="fp"',fromM(h.fp),paces()?'e.g. 6':'e.g. 4.5')}
    <div class="lbl">Penalty strokes <span>${h.pen||0}</span></div><div class="step"><button data-a="inc" data-f="pen" data-v="-1" aria-label="One less penalty">−</button><span class="v n">${h.pen||0}</span><button data-a="inc" data-f="pen" data-v="1" aria-label="One more penalty">+</button></div>
   </div>`;
 }
 function shotCard(h,x,c,i,name){
   const sh=h.sh,done=sh.length&&sh[sh.length-1].l==='H';
   let rows='';
-  if(x.list)rows=x.list.map(s=>`<li><span class="k">${s.n}</span><span>${LIE[s.a.l]} ${s.a.d} m → ${s.b.l==='H'?'<b>Holed</b>':LIE[s.b.l]+' '+s.b.d+' m'}${s.pn?' <span class="negt">+'+s.pn+' pen</span>':''}<br><span class="small">${CAT[s.cat]}</span></span><span class="sg ${s.sg>=0?'pos':'negt'}">${fmtSG(s.sg)}</span></li>`).join('');
-  else rows=sh.map((p,k)=>`<li><span class="k">${k+1}</span><span>${p.l==='P'?'<span class="negt">Penalty stroke</span>':LIE[p.l]+' '+p.d+' m'}</span><span></span></li>`).join('');
+  const where=p=>p.l==='G'?'Green '+fmtP(p.d):LIE[p.l]+' '+p.d+' m';
+  if(x.list)rows=x.list.map(s=>`<li><span class="k">${s.n}</span><span>${where(s.a)} → ${s.b.l==='H'?'<b>Holed</b>':where(s.b)}${s.pn?' <span class="negt">+'+s.pn+' pen</span>':''}<br><span class="small">${CAT[s.cat]}</span></span><span class="sg ${s.sg>=0?'pos':'negt'}">${fmtSG(s.sg)}</span></li>`).join('');
+  else{let k=0;rows=sh.map((p,j)=>{if(j===0)return `<li><span class="k">1</span><span>Tee shot from ${p.d} m <span class="small">(hole length)</span></span><span></span></li>`;k++;return p.l==='P'?`<li><span class="k">+1</span><span class="negt">Penalty stroke</span><span></span></li>`:`<li><span class="k">${k+1}</span><span>After shot ${k}: ${where(p)}</span><span></span></li>`}).join('')}
   const last=sh[sh.length-1];
+  const sofar=sh.length;
   return `<div class="card">
-   <div class="lbl" style="margin-top:0">Shots <span>${done?'Score '+x.s+' · '+name:'strokes gained vs tour'}</span></div>
+   <div class="lbl" style="margin-top:0">Shots <span>${done?'Score '+x.s+' · '+name:sh.length?'Strokes so far: '+sofar:'strokes gained vs tour'}</span></div>
    ${sh.length?`<ul class="shots">${rows}</ul>`:''}
-   ${!sh.length?`<div class="lbl">Tee shot: distance to the hole (m)</div><div class="row">${numIn('id="sd"',c.len&&c.len[i]||'','e.g. 380')}<button class="btn pri" data-a="tee" style="flex:0 0 auto">Start hole</button></div>`
-   :!done?`<div class="lbl">Where is the ball now?</div>
-     ${`<div class="seg">${['F','R','S','X','G'].map(l=>`<button data-a="nl" data-v="${l}" aria-pressed="${S.nl===l}">${LIE[l]}</button>`).join('')}</div>`}
-     <div class="row" style="margin-top:8px">${numIn('id="sd"','',S.nl==='G'?'Putt length, m':'Distance to hole, m')}<button class="btn pri" data-a="addshot" style="flex:0 0 auto">Add</button></div>
-     <div class="row" style="margin-top:8px"><button class="btn y" data-a="holed">Holed</button><button class="btn" data-a="penalty">Penalty +1</button><button class="btn del" data-a="undo">Undo</button></div>
+   ${!sh.length?`<div class="lbl">Hole length from the tee (m)</div><p class="small" style="margin:-2px 0 8px">The whole hole, before your tee shot. Not your second-shot distance. Saved to the Notebook so you only enter it once.</p><div class="row">${numIn('id="sd"',c.len&&c.len[i]||'','e.g. 380')}<button class="btn pri" data-a="tee" style="flex:0 0 auto">Start hole</button></div><button class="btn" data-a="teetyp" style="width:100%;margin-top:8px">Don't know: use a typical par ${h.par} (${TYPICAL[h.par]||370} m)</button>`
+   :!done?`<div class="lbl">${sh.length===1?'After your tee shot, where is the ball?':last.l==='P'?'Penalty added. Where are you playing from now (the drop)?':'After shot '+sofar+', where is the ball?'}</div>
+     ${`<div class="seg lies">${['F','R','S','X','G'].map(l=>`<button data-a="nl" data-v="${l}" aria-pressed="${S.nl===l}">${LIE[l]}</button>`).join('')}</div>`}
+     <div class="row" style="margin-top:8px">${numIn('id="sd"','',S.nl==='G'?'Putt length, '+uL():'Distance to hole, m')}<button class="btn pri" data-a="addshot" style="flex:0 0 auto">Add</button></div>
+     <div class="row" style="margin-top:8px"><button class="btn y" data-a="holed">Holed (shot ${sofar})</button><button class="btn" data-a="penalty">Penalty +1</button><button class="btn del" data-a="undo">Undo</button></div>
      ${last&&last.l==='P'?'<p class="small">Now add where you are playing your next shot from (the drop).</p>':''}`
    :`<div class="auto"><div><b>${x.s}</b><span class="small">score</span></div><div><b>${x.p}</b><span class="small">putts</span></div><div><b>${x.g?'Yes':'No'}</b><span class="small">GIR</span></div><div><b class="${x.list.reduce((a,s)=>a+s.sg,0)>=0?'pos':'negt'}">${fmtSG(x.list.reduce((a,s)=>a+s.sg,0))}</b><span class="small">SG total</span></div></div>
      <div class="row" style="margin-top:10px"><button class="btn del" data-a="undo">Undo last</button></div>`}
@@ -334,7 +345,7 @@ function metrics(m){return[
  ['fir','Fairways hit',1,pct(m.fir),pct(BM.fir),'Driving'],
  ['dd','Driving distance',1,m.dd==null?'–':Math.round(m.dd)+' m',BM.dd+' m','Driving'],
  ['gir','Greens in regulation',1,pct(m.gir),pct(BM.gir),'Approach'],
- ['prox','Proximity on GIR (first putt)',0,m.prox==null?'–':m.prox.toFixed(1)+' m',BM.prox+' m','Approach'],
+ ['prox','Proximity on GIR (first putt)',0,fmtP(m.prox),fmtP(BM.prox),'Approach'],
  ['scr','Scrambling (up and down)',1,pct(m.scr),pct(BM.scr),'Short game'],
  ['putts','Putts per 18',0,n1(m.putts),BM.putts,'Putting'],
  ['pgir','Putts per GIR',0,m.pgir==null?'–':m.pgir.toFixed(2),BM.pgir,'Putting'],
@@ -375,10 +386,11 @@ function statsBody(m,full){
    <p style="margin:6px 0 0">Greens: Short <b>${m.mg.S}</b> · Long <b>${m.mg.Lo}</b> · Left <b>${m.mg.L}</b> · Right <b>${m.mg.R}</b></p>
    <div class="lbl">Short game</div><p style="margin:0">Sand saves <b>${pct(m.sand)}</b> <span class="small">(${m.sandN} ${m.sandN===1?'try':'tries'})</span> · Up and downs <b>${pct(m.scr)}</b> <span class="small">(${m.scrN} ${m.scrN===1?'try':'tries'})</span></p>
    <div class="lbl">Putting by distance <span>made / tries</span></div>
-   <div class="scroll"><table class="sc"><thead><tr><th>Distance</th><th>Made</th><th>Tries</th><th>Make %</th></tr></thead><tbody>${m.bands.map(b=>`<tr><td>${b.l}</td><td>${b.m}</td><td>${b.n}</td><td>${b.n?Math.round(b.m/b.n*100)+'%':'–'}</td></tr>`).join('')}</tbody></table></div>
+   <div class="scroll"><table class="sc"><thead><tr><th>Distance</th><th>Made</th><th>Tries</th><th>Make %</th></tr></thead><tbody>${m.bands.map(b=>`<tr><td>${b.l}${paces()?' <span class="small">≈'+bandP(b.l)+'</span>':''}</td><td>${b.m}</td><td>${b.n}</td><td>${b.n?Math.round(b.m/b.n*100)+'%':'–'}</td></tr>`).join('')}</tbody></table></div>
    <p class="small">Uses every putt from shot-by-shot holes, and first-putt distance from quick holes.</p>
    <div class="lbl">Course management</div><p style="margin:0">${m.decN?`Good calls <b>${pct(m.dec)}</b> of ${m.decN} holes rated`:'Rate each hole "good call" or "poor call" to track your decisions.'}</p></div>`;
 }
+const bandP=l=>{const n=l.match(/[\d.]+/g).map(Number),p=x=>Math.round(x/SET().pace);return n.length>1?p(n[0])+'–'+p(n[1])+' paces':p(n[0])+'+ paces'};
 function filtered(){let rs=rounds().map(x=>x[1]).filter(r=>played(r).length);if(S.fC)rs=rs.filter(r=>slug(r.course)===S.fC);if(S.fN!=='all')rs=rs.slice(0,+S.fN);return rs}
 function statsView(){
   const rs=filtered();const cs=courses();
@@ -422,6 +434,9 @@ function list(){
   return `<div class="card"><h2>Rounds</h2>${rs.length?rs.map(([k,r])=>{const pl=played(r),tp=toPar(r),df=diff(r);
    return `<div class="rnd"><div class="sc ${cls(tp)}">${pl.reduce((a,h)=>a+h.s,0)||'–'}</div><div class="i"><b>${esc(r.course)}</b><div class="small">${esc(r.date)} · ${pl.length?fmtPar(tp)+' thru '+pl.length:'not started'}${r.done?'':' · in progress'}${df!=null?' · diff '+df.toFixed(1):''}</div></div>
    <button class="btn" data-a="view" data-v="${k}">View</button><button class="btn" data-a="open" data-v="${k}">Edit</button><button class="btn del" data-a="del" data-v="${k}">${S.del===k?'Sure?':'Delete'}</button></div>`}).join(''):'<p class="muted">No rounds yet. Start one from Play.</p>'}</div>
+  <div class="card"><h2>Settings</h2><div class="lbl" style="margin-top:0">Putt distances</div><div class="seg"><button data-a="unit" data-v="paces" aria-pressed="${paces()}">Paces (steps)</button><button data-a="unit" data-v="m" aria-pressed="${!paces()}">Metres</button></div>
+  <div class="lbl">Your pace length (m)</div>${numIn('data-pace="1"',SET().pace,'0.76')}
+  <p class="small">Paces are your normal walking steps. They are converted to metres for strokes gained and the tour and scratch comparisons. 0.76 m suits a normal step at 184 cm. To check yours, walk 10 normal steps along a measured line and divide the distance by 10.</p></div>
   <div class="card"><h2>Backup and move phones</h2><p class="small" style="margin-top:0">Everything is stored only on this phone. Export a backup now and then (save it to Files, Drive or send it to yourself), and import it on your other phone to copy your rounds, notebook and practice scores across.</p>
   <div class="row"><button class="btn pri" data-bk="exp">Export backup</button><button class="btn" data-bk="imp">Import backup</button></div>
   <input type="file" id="imp" accept="application/json,.json" hidden><p id="bkm" class="small" aria-live="polite"></p></div>`;
@@ -457,10 +472,11 @@ document.addEventListener('click',e=>{
     if(f==='g'&&h.g!==0){h.u=null;h.sb=null;h.mg=''}save()}
   else if(a==='inc'&&h){const f=b.dataset.f;h[f]=Math.max(f==='s'?1:0,(h[f]??(f==='s'?h.par:0))+ +v);save()}
   else if(a==='setpar'&&h){if(h.s==null){h.s=h.par;save()}}
-  else if(a==='mode'&&h){if(v==='s'&&!h.sh){h.sh=[];S.nl='F'}else if(v==='q'&&h.sh){if(!h.sh.length||confirmQ(b)){const x=hv(h);delete h.sh;if(x.list){Object.assign(h,{s:x.s,p:x.p,g:x.g,u:x.u,pen:x.pen,fp:x.fp,sb:x.sb,t:x.t})}}else return}save()}
+  else if(a==='mode'&&h){if(v==='s'&&!h.sh){const c=S.docs[slug(r.course)],L=c&&c.len&&c.len[S.hole];h.sh=L?[{l:'T',d:L}]:[];S.nl=h.par===3?'G':'F'}else if(v==='q'&&h.sh){if(!h.sh.length||confirmQ(b)){const x=hv(h);delete h.sh;if(x.list){Object.assign(h,{s:x.s,p:x.p,g:x.g,u:x.u,pen:x.pen,fp:x.fp,sb:x.sb,t:x.t})}}else return}save()}
   else if(a==='tee'&&h){const d=num();if(d==null||d<=0){$('#sd').focus();return}h.sh=[{l:h.par===3?'T':'T',d}];const c=S.docs[slug(r.course)];if(c){c.len=c.len||Array(18).fill(null);if(!c.len[S.hole])c.len[S.hole]=d}S.nl=h.par===3?'G':'F';save()}
+  else if(a==='teetyp'&&h){h.sh=[{l:'T',d:TYPICAL[h.par]||370}];S.nl=h.par===3?'G':'F';save()}
   else if(a==='nl'){S.nl=v}
-  else if(a==='addshot'&&h&&h.sh){const d=num();if(d==null){$('#sd').focus();return}h.sh.push({l:S.nl,d});if(S.nl==='G')S.nl='G';save()}
+  else if(a==='addshot'&&h&&h.sh){const d=num();if(d==null){$('#sd').focus();return}h.sh.push({l:S.nl,d:S.nl==='G'?Math.round(toM(d)*100)/100:d});save()}
   else if(a==='holed'&&h&&h.sh&&h.sh.length){h.sh.push({l:'H',d:0});save()}
   else if(a==='penalty'&&h&&h.sh&&h.sh.length){h.sh.push({l:'P',d:0});save()}
   else if(a==='undo'&&h&&h.sh){h.sh.pop();save()}
@@ -470,6 +486,7 @@ document.addEventListener('click',e=>{
   else if(a==='back'){S.view='rounds'}
   else if(a==='del'){if(S.del!==v){S.del=v}else{delete S.docs[v];if(S.cur===v)S.cur=null;S.del=null;save()}}
   else if(a==='addc'){const nm=$('#nbn').value.trim();if(!nm)return;S.nb=course(nm)}
+  else if(a==='unit'){SET().putt=v;save()}
   else if(a==='padd'){const t=TESTS[S.ptest],x=parseFloat($('#psc').value);if(!isFinite(x)||x<0||x>t[1]){$('#pm').textContent='Enter a score from 0 to '+t[1]+'.';return}
     prac().entries.push({t:S.ptest,score:Math.round(x),max:t[1],date:$('#pd').value||today()});save()}
   else if(a==='pdel'){prac().entries.splice(+v,1);save()}
@@ -482,7 +499,8 @@ document.addEventListener('input',e=>{
   if(t.dataset.plan!=null){let k=S.view==='book'?S.nb:slug(S.docs[S.cur].course);if(!S.docs[k])k=course(S.docs[S.cur].course);S.docs[k].notes[+t.dataset.plan]=t.value;save()}
   else if(t.dataset.gen){S.docs[S.nb].general=t.value;save()}
   else if(t.dataset.f==='n'&&S.cur){S.docs[S.cur].holes[S.hole].n=t.value;save()}
-  else if(t.dataset.num==='fp'&&S.cur){const x=parseFloat(t.value);S.docs[S.cur].holes[S.hole].fp=isFinite(x)&&x>=0?x:null;save()}
+  else if(t.dataset.num==='fp'&&S.cur){const x=parseFloat(t.value);S.docs[S.cur].holes[S.hole].fp=isFinite(x)&&x>=0?Math.round(toM(x)*100)/100:null;save()}
+  else if(t.dataset.pace!=null){const x=parseFloat(t.value);if(isFinite(x)&&x>=0.4&&x<=1.5){SET().pace=x;save()}}
   else if(t.dataset.cf){const x=parseFloat(t.value);S.docs[S.nb][t.dataset.cf]=isFinite(x)&&x>0?x:null;save()}
   else if(t.dataset.len!=null){const x=parseFloat(t.value);S.docs[S.nb].len[+t.dataset.len]=isFinite(x)&&x>0?x:null;save()}
 });
@@ -503,6 +521,7 @@ function importData(file){
   rd.onload=()=>{try{const j=JSON.parse(rd.result);if(!j||j.app!=='round-book'||typeof j.docs!=='object')throw 0;
     let n=0;for(const[k,v]of Object.entries(j.docs)){if(!v)continue;
       if(k==='p-log'&&v.kind==='practice'){const P=prac(),seen=new Set(P.entries.map(x=>JSON.stringify(x)));(v.entries||[]).forEach(x=>{if(!seen.has(JSON.stringify(x))){P.entries.push(x);n++}})}
+      else if(k==='s-set'&&v.kind==='settings'){S.docs[k]=v}
       else if((v.kind==='round'||v.kind==='course')&&/^[rc]-/.test(k)){if(!S.docs[k])n++;S.docs[k]=v}}
     cache();render();backupMsg(n+' new item(s) imported; existing ones updated.')}catch(e){backupMsg('That file is not a Round Book backup.')}};
   rd.readAsText(file);

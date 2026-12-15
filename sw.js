@@ -1,5 +1,5 @@
 // Round Book service worker: keeps the app working with no signal.
-const CACHE = 'round-book-v2';
+const CACHE = 'round-book-v3';
 const CORE = ['./', 'index.html', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png'];
 
 self.addEventListener('install', e => {
